@@ -9,6 +9,7 @@ import { mountQuiz } from './quiz.js';
 import { mountDwgViewer } from './dwgview.js';
 import { TOOLS, OFFSET_H, OFFSET_D } from './nc/interp.js';
 import { helpHtml } from './help.js';
+import { mountInventor, mountInvDemo, invProgress, invInfo } from './inv.js';
 
 const LATHE_URL = 'https://heooec.github.io/cnc-lathe-practice/';
 const app = document.getElementById('app');
@@ -73,6 +74,8 @@ function progressBadges(d) {
   let h = '';
   if (qz) h += `<span class="tag${qz.score / qz.total >= 0.8 ? ' ok' : ''}">퀴즈 ${qz.score}/${qz.total}</span>`;
   if (best) h += `<span class="tag ${best.pass ? 'ok' : 'ng'}">가공 ${best.pass ? '정답' : best.score + '점'}</span>`;
+  const iv = invProgress(store, d);
+  if (iv && iv.started) h += `<span class="tag${iv.done >= iv.n ? ' ok' : ''}">인벤터 ${iv.done >= iv.n ? '완료' : `${iv.done}/${iv.n}`}</span>`;
   return h || '<span class="tag">시작 전</span>';
 }
 
@@ -93,7 +96,8 @@ function route() {
   else if (m && DRAWINGS[+m[2] - 1]) {
     const d = DRAWINGS[+m[2] - 1];
     nav = 'list';
-    cleanup = m[1] === 'd' ? pageDrawing(d, m[3]) : pageSim(d);
+    const sm = h.match(/^#\/d\/\d+\/inv\/(\d+)/);
+    cleanup = m[1] === 'd' ? pageDrawing(d, m[3], sm ? +sm[1] : 0) : pageSim(d);
   } else cleanup = pageHome();
   markNav(nav);
   if (!h.includes('/sim/') && !hb?.[1]) window.scrollTo(0, 0);
@@ -111,6 +115,7 @@ const STEPS = `<div class="steps">
         <div class="step"><span class="rule"></span><small>STEP 04</small><h3>시뮬레이션·채점</h3><p>깎이는 모습을 보고 도면과 비교합니다.</p></div>
       </div>`;
 const passedN = () => DRAWINGS.filter((d) => (store.get(`best:${d.key}`, null) || {}).pass).length;
+const invDone = (d) => { const p = invProgress(store, d); return !!p && p.done >= p.n; };
 const drillsPassed = () => DRILLS.filter((d) => (store.get(`best:${d.key}`, null) || {}).pass).length;
 const ALL_DRILLS = KIND_ORDER.flatMap((k) => drillsOf(k));
 const nextDrill = () => ALL_DRILLS.find((d) => !(store.get(`best:${d.key}`, null) || {}).pass) || ALL_DRILLS[0];
@@ -122,6 +127,8 @@ function pageHome() {
   const passed = passedN();
   const quizzed = DRAWINGS.filter((d) => store.get(`quiz:${d.key}`, null)).length;
   const next = DRAWINGS.find((d) => !(store.get(`best:${d.key}`, null) || {}).pass) || DRAWINGS[0];
+  const invN = DRAWINGS.filter(invDone).length;
+  const invNext = DRAWINGS.find((d) => invInfo(d.no) && !invDone(d)) || DRAWINGS[0];
   app.innerHTML = `
   <section class="hx">
     <div class="hx-in">
@@ -151,6 +158,23 @@ function pageHome() {
       <div class="sec-h"><span class="rule"></span><h2>밀링과 친해지기</h2><p class="muted">처음 배우는 학생은 여기부터 — G01 · G02/G03 · G41 · 드릴 사이클을 하나씩, 프로그램 빈칸(□)을 채우고 시뮬레이션으로 확인합니다.</p></div>
       ${drillsGrid(store, { compact: true })}
       <p class="sec-more"><a href="#/basic">친해지기 전체 보기 →</a></p>
+    </section>
+    <section class="sec" id="invSec">
+      <div class="sec-h"><span class="rule"></span><h2>인벤터로 따라 그리기</h2><p class="muted">도면을 Autodesk Inventor 2026(한국어판)으로 직접 3D 모델링합니다. 스케치가 그려지는 순서를 보면서 한 단계씩 따라 하고, 돌출할 때마다 체적으로 확인합니다.</p></div>
+      <div class="invsec">
+        <div class="inv-demo" id="invDemo" aria-hidden="true"></div>
+        <div>
+          <ol>
+            <li>스케치마다 <b>원 → 선(번호 순서) → 자르기 → 모깎기</b></li>
+            <li>치수는 모두 <b>원점</b>(소재 왼쪽 아래 윗면)에서 — 표대로 넣기</li>
+            <li>돌출할 때마다 iProperties <b>체적</b>을 넣으면 맞았는지 바로 알려 줍니다</li>
+            <li>같은 내용의 <b>PDF 설명서</b>도 도면마다 내려받을 수 있어요</li>
+          </ol>
+          <p class="muted">진행: 인벤터 완료 <b>${invN}</b> / ${DRAWINGS.length} 도면</p>
+          <div class="row"><a class="btn primary" href="${dHref(invNext, 'inv')}">도면 ${invNext.no} 따라 그리기 →</a>
+            <a class="btn" href="inv/pdf/mill_inventor_01.pdf" download="밀링도면01_인벤터_따라하기.pdf" title="처음이면 — 화면 그림과 함께 자세히">1번 PDF (기초 자세히)</a></div>
+        </div>
+      </div>
     </section>
     <section class="panel">
       <div class="panel-txt">
@@ -182,7 +206,7 @@ function pageHome() {
     </section>
   </div>`;
   $('#goList').onclick = () => $('#list').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  return null;
+  return mountInvDemo($('#invDemo'), invNext.no);
 }
 
 // ---------- 밀링과 친해지기 (목록)
@@ -253,9 +277,9 @@ function toolTable() {
   return `<table class="kv">${Object.entries(TOOLS).map(([n, t]) => `<tr><th>T${p2(n)}</th><td>${t.name} — H${p2(n)} = ${OFFSET_H[n]}${OFFSET_D[n] ? `, D${p2(n)} = ${OFFSET_D[n].toFixed(1)}` : ''}</td></tr>`).join('')}</table>`;
 }
 
-function pageDrawing(d, tab0) {
+function pageDrawing(d, tab0, invStep = 0) {
   document.title = `도면 ${d.no} · 컴퓨터응용밀링기능사 실기 연습실`;
-  const tabs = [['dwg', '도면'], ['3d', '3D 모델'], ['quiz', '도면 읽기 퀴즈'], ['info', '가공 정보']];
+  const tabs = [['dwg', '도면'], ['3d', '3D 모델'], ['inv', '인벤터 따라하기'], ['quiz', '도면 읽기 퀴즈'], ['info', '가공 정보']];
   let tab = tabs.some((t) => t[0] === tab0) ? tab0 : 'dwg';
   let unmount3d = null, cl = null;
   const prev = DRAWINGS[d.no - 2], next = DRAWINGS[d.no];
@@ -295,6 +319,10 @@ function pageDrawing(d, tab0) {
         const h = $('#v3host');
         if (h) h.innerHTML = '<div class="card">3D 보기를 불러오지 못했습니다. (three.js 를 인터넷에서 불러옵니다 — 연결을 확인하세요.) 아래 그림을 참고하세요.</div>';
       });
+    } else if (k === 'inv') {
+      body.innerHTML = '<div id="invhost"></div>';
+      cl = mountInventor($('#invhost'), d, { store, start: invStep, links: { d3: dHref(d, '3d'), sim: simHref(d), next: next ? dHref(next, 'inv') : null } });
+      invStep = 0;
     } else if (k === 'quiz') {
       body.innerHTML = `<div class="qsplit"><div id="qhost"></div><div class="qdwg" id="qdwg"></div></div>`;
       const unfit = fillHeight($('.qsplit', body));
