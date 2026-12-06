@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모범 프로그램 자동 검증 (밀링)</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 16px; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #ccc; padding: 3px 8px; vertical-align: top; }
+  .ok { color: #0a7a2f; font-weight: 600; }
+  .ng { color: #c0262d; font-weight: 600; }
+  pre { white-space: pre-wrap; margin: 0; font-size: 12px; }
+</style>
+<script type="importmap">
+{
+ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "./js/app.js": "./js/app.js?v=a29e1b46",
+  "./js/data/drawings.js": "./js/data/drawings.js?v=11a5713a",
+  "./js/data/drills.js": "./js/data/drills.js?v=e38da1bb",
+  "./js/drills.js": "./js/drills.js?v=43472fc0",
+  "./js/dwgview.js": "./js/dwgview.js?v=090167ce",
+  "./js/editor.js": "./js/editor.js?v=bcbd4970",
+  "./js/geom.js": "./js/geom.js?v=5580f197",
+  "./js/grade.js": "./js/grade.js?v=1f8b8ff1",
+  "./js/help.js": "./js/help.js?v=9c084e40",
+  "./js/nc/interp.js": "./js/nc/interp.js?v=9bd666d1",
+  "./js/nc/parser.js": "./js/nc/parser.js?v=d2567217",
+  "./js/quiz.js": "./js/quiz.js?v=9a8bec7e",
+  "./js/sim/runner.js": "./js/sim/runner.js?v=8f93093b",
+  "./js/sim/stock.js": "./js/sim/stock.js?v=dec9f9b9",
+  "./js/sim/view.js": "./js/sim/view.js?v=9d74b653",
+  "./js/tests.js": "./js/tests.js?v=eef155b4",
+  "./js/viewer3d.js": "./js/viewer3d.js?v=24e1e131"
+ }
+}
+</script>
+</head>
+<body>
+<h1>모범 NC 프로그램 자동 검증 (밀링기능사 30 도면)</h1>
+<p id="sum">실행 중…</p>
+<table id="tbl"><thead><tr><th>도면</th><th>결과</th><th>점수</th><th>가공시간</th><th>깎은 비율</th><th>알람·경고·불합격 항목</th></tr></thead><tbody></tbody></table>
+<script type="module" src="js/tests.js?v=eef155b4"></script>
+</body>
+</html>
