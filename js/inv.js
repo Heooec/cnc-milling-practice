@@ -114,9 +114,9 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
     return tabs + body + bar;
   }
   function legend(st) {
-    if (/자르기|모깎기/.test(st.title)) return '<i class="lg del"></i>지울 부분 <i class="lg fm"></i>모깎기';
-    if (/잘라내기/.test(st.title)) return '<i class="lg cut"></i>프로파일(깎는 곳)';
-    return '<i class="lg new"></i>이번에 그릴 것 <i class="lg old"></i>앞에서 그린 것';
+    if (/자르기|모깎기/.test(st.title)) return '<i class="ilg del"></i>지울 부분 <i class="ilg fm"></i>모깎기';
+    if (/잘라내기/.test(st.title)) return '<i class="ilg cut"></i>프로파일(깎는 곳)';
+    return '<i class="ilg new"></i>이번에 그릴 것 <i class="ilg old"></i>앞에서 그린 것';
   }
 
   function checkHtml(st, i) {
