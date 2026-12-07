@@ -638,15 +638,8 @@ details summary { cursor: pointer; color: var(--brand); }
 .inv-tick { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px dashed var(--leaf); cursor: pointer; }
 .inv-tick input { width: 20px; height: 20px; accent-color: var(--brand); }
 .inv-tick.ok { border-style: solid; background: var(--ok-bg); color: var(--ok); }
-.inv-vol { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--leaf); background: color-mix(in srgb, var(--lime) 8%, var(--panel)); }
-.inv-vol.ok { border-color: var(--ok); background: var(--ok-bg); }
-.inv-vol .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-.inv-vol input { flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-variant-numeric: tabular-nums; }
-.inv-vol input:focus { outline: 2px solid var(--lime); border-color: var(--leaf); }
-.inv-vres { margin: 4px 0; min-height: 1.4em; }
-.inv-vres .ok { color: var(--ok); font-weight: 700; } .inv-vres .near { color: var(--warn); font-weight: 700; } .inv-vres .ng { color: var(--ng); font-weight: 700; }
-.inv-vol details summary { cursor: pointer; color: var(--muted); }
 .inv-done { margin: 10px 0; }
+.inv-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
 .inv-nav { display: flex; justify-content: space-between; gap: 10px; position: sticky; bottom: 0; padding: 10px 0; background: linear-gradient(transparent, var(--bg) 35%); z-index: 2; }
 .inv-nav .btn { min-height: 44px; padding: 8px 22px; }
 .inv-nav .btn.primary { min-width: 150px; }

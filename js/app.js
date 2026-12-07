@@ -167,14 +167,14 @@ function pageHome() {
       <p class="sec-more"><a href="#/basic">친해지기 전체 보기 →</a></p>
     </section>
     <section class="sec" id="invSec">
-      <div class="sec-h"><span class="rule"></span><h2>인벤터로 따라 그리기</h2><p class="muted">도면을 Autodesk Inventor 2026(한국어판)으로 직접 3D 모델링합니다. 스케치가 그려지는 순서를 보면서 한 단계씩 따라 하고, 돌출할 때마다 체적으로 확인합니다.</p></div>
+      <div class="sec-h"><span class="rule"></span><h2>인벤터로 따라 그리기</h2><p class="muted">도면을 Autodesk Inventor 2026(한국어판)으로 직접 3D 모델링합니다. 스케치가 그려지는 순서를 보면서 한 단계씩 따라 하고, 마친 단계는 '했어요'로 체크합니다.</p></div>
       <div class="invsec">
         <div class="inv-demo" id="invDemo" aria-hidden="true"></div>
         <div>
           <ol>
             <li>스케치마다 <b>원 → 선(번호 순서) → 자르기 → 모깎기</b></li>
             <li>치수는 모두 <b>원점</b>(소재 왼쪽 아래 윗면)에서 — 표대로 넣기</li>
-            <li>돌출할 때마다 iProperties <b>체적</b>을 넣으면 맞았는지 바로 알려 줍니다</li>
+            <li>돌출한 뒤에는 <b>인벤터 화면</b> 그림과 내 모델을 비교하고 <b>했어요</b> 체크</li>
             <li>같은 내용의 <b>PDF 설명서</b>도 도면마다 내려받을 수 있어요</li>
           </ol>
           <p class="muted">진행: 인벤터 완료 <b>${invN}</b> / ${DRAWINGS.length} 도면</p>

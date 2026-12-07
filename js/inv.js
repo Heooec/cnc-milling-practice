@@ -1,12 +1,10 @@
-// 인벤터 따라하기: 도면별 단계 넘기기 + 스케치가 그려지는 애니메이션 + 체적으로 확인
+// 인벤터 따라하기: 도면별 단계 넘기기 + 스케치가 그려지는 애니메이션 + 단계마다 '했어요' 체크
 //   데이터 inv/NN.json 은 tools/gen_inventor_web.py 가 만든다 (설명서 PDF 와 같은 내용)
 import { INV } from './data/inv_index.js';
 
 const p2 = (n) => String(n).padStart(2, '0');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const num = (v) => (+v).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
-const sgn = (v) => (v > 0 ? '+' : '') + (+v).toLocaleString('ko-KR', { maximumFractionDigits: 3 });
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cache = new Map();
 
@@ -31,24 +29,6 @@ function load(no) {
   return cache.get(no);
 }
 
-/** 체적 판정: 정답 · 거의 · 틀림 + 짐작되는 원인 */
-export function judgeVolume(v, info) {
-  const diff = v - info.exp;
-  if (Math.abs(diff) <= 1) return ['ok', `정답! 체적이 같습니다. <span class="small">(차이 ${sgn(diff)} mm³)</span>`];
-  if (Math.abs(diff) <= 30) return ['near', `거의 맞아요 — 차이 <b>${sgn(diff)} mm³</b>. 소수 셋째 자리 치수나 모깎기 반지름, 빠진 접선을 확인해 보세요.`];
-  if (info.prev && Math.abs(v - info.prev) <= 1) return ['ng', '앞 단계 체적과 같습니다. 아직 잘라내지 않았거나, 돌출 방향이 블록 바깥쪽입니다(방향 반전).'];
-  if (info.prev && v > info.prev + 1) return ['ng', '앞 단계보다 체적이 커졌어요. 부울이 <b>접합</b>으로 되어 있거나 방향이 바깥쪽입니다. <b>잘라내기</b>로 바꾸세요.'];
-  if (info.depth) {
-    const area = info.prev ? (info.prev - info.exp) / info.depth : info.exp / info.depth;
-    const d2 = info.prev ? (info.prev - v) / area : v / area;
-    if (d2 > 0 && Math.abs(d2 * 2 - Math.round(d2 * 2)) < 0.02 && Math.abs(d2 - info.depth) > 0.2) {
-      return ['ng', `깊이(거리 A)를 <b>${Math.round(d2 * 2) / 2}</b>(으)로 넣은 것 같아요. 이 단계의 깊이는 <b>${info.depth}</b>입니다.`];
-    }
-  }
-  if (info.prev && v < info.prev && v > info.exp) return ['ng', `덜 깎였어요(차이 ${sgn(diff)} mm³). 프로파일에서 <b>초록 영역을 모두</b> 골랐는지, 스케치 치수가 표와 같은지 확인하세요.`];
-  return ['ng', `차이 ${sgn(diff)} mm³ — 스케치 치수(표)와 깊이, 프로파일을 다시 확인하세요.`];
-}
-
 /** 첫 화면 소개: '선 그리기' 그림이 되풀이해서 그려진다 */
 export function mountInvDemo(host, no) {
   if (!host || !INV[no]) return null;
@@ -66,8 +46,6 @@ export function mountInvDemo(host, no) {
   return () => { alive = false; clearInterval(timer); };
 }
 
-const parseVol = (s) => parseFloat(String(s).replace(/mm.*$/i, '').replace(/[,\s]/g, ''));
-
 /**
  * 도면 페이지의 '인벤터 따라하기' 탭
  * @param host 넣을 곳  @param d 도면  @param opt { store, links: { d3, sim, next } }
@@ -75,7 +53,7 @@ const parseVol = (s) => parseFloat(String(s).replace(/mm.*$/i, '').replace(/[,\s
 export function mountInventor(host, d, { store, links = {}, start = 0 }) {
   const key = `inv:${d.key}`;
   let alive = true, data = null, cur = 0, auto = false, autoT = null, view = 'fig';
-  const get = () => store.get(key, { done: {}, vols: {}, cur: 0 });
+  const get = () => store.get(key, { done: {}, cur: 0 });
   const put = (f) => { const s = get(); f(s); store.set(key, s); };
 
   if (!INV[d.no]) { host.innerHTML = '<div class="card">이 도면의 인벤터 설명이 아직 없습니다.</div>'; return () => {}; }
@@ -119,39 +97,19 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
     return '<i class="ilg new"></i>이번에 그릴 것 <i class="ilg old"></i>앞에서 그린 것';
   }
 
-  function checkHtml(st, i) {
+  function checkHtml(st) {
     if (st.check === 'none') return summary();
-    if (st.check === 'vol') {
-      const info = data.vols[st.vol];
-      const s = get();
-      const mine = (s.vols || {})[st.vol];
-      const ok = isDone(st);
-      return `<div class="inv-vol${ok ? ' ok' : ''}">
-        <label for="invVol"><b>체적으로 확인</b> <span class="small muted">iProperties › 물리적 › 체적</span></label>
-        <div class="row"><input id="invVol" inputmode="decimal" autocomplete="off" placeholder="예: ${num(info.exp + 0.004).replace(/\.\d+$/, '.xxx')}" value="${mine ?? ''}"><span>mm³</span>
-        <button class="btn primary" data-a="vol">확인</button></div>
-        <p class="inv-vres" aria-live="polite">${ok ? `<span class="ok">✔ 확인 완료</span> — 정답 ${num(info.exp)} mm³` : ''}</p>
-        <details class="small"><summary>정답 체적 보기</summary>${num(info.exp)} mm³ <span class="muted">(${info.name} ${info.desc} 후)</span></details>
-      </div>`;
-    }
     return `<label class="inv-tick${isDone(st) ? ' ok' : ''}"><input type="checkbox" data-a="tick"${isDone(st) ? ' checked' : ''}>
       <span><b>했어요</b> — 인벤터에서 이 단계를 마쳤습니다</span></label>`;
   }
 
+  /** 마지막 '완성' 단계: 마친 단계 수 + 아직 안 한 단계로 가는 버튼 */
   function summary() {
-    const s = get();
-    const rows = data.vols.map((v, k) => {
-      const st = data.steps.find((x) => x.check === 'vol' && x.vol === k);
-      const ok = st && isDone(st);
-      const i = data.steps.indexOf(st);
-      return `<tr><td>${'①②③④⑤⑥'[k]}</td><td>${v.name} <span class="small muted">${v.desc}</span></td><td class="num">${num(v.exp)}</td>
-        <td>${ok ? '<span class="tag ok">확인</span>' : `<button class="btn sm" data-go="${i}">확인하러 가기</button>`}</td></tr>`;
-    }).join('');
-    const all = data.steps.filter((x) => x.check !== 'none');
-    const done = all.filter(isDone).length;
+    const all = data.steps.map((x, i) => [x, i]).filter(([x]) => x.check !== 'none');
+    const left = all.filter(([x]) => !isDone(x));
     const nextL = links.next ? `<a class="btn primary" href="${links.next}">다음 도면 따라하기 →</a>` : '';
-    return `<table class="el vol"><tr><th></th><th>단계</th><th class="num">체적 (mm³)</th><th></th></tr>${rows}</table>
-      <p class="inv-done">확인한 단계 <b>${done}</b> / ${all.length}${done === all.length ? ' — 모두 마쳤습니다! 🎉' : ''}</p>
+    return `<p class="inv-done">마친 단계 <b>${all.length - left.length}</b> / ${all.length}${left.length ? '' : ' — 모두 마쳤습니다! 🎉'}</p>
+      ${left.length ? `<div class="inv-left"><span class="small muted">아직 체크 안 한 단계</span>${left.map(([x, i]) => `<button class="btn sm" data-go="${i}">${i + 1}. ${x.title}</button>`).join('')}</div>` : ''}
       <div class="row">${nextL}${links.d3 ? `<a class="btn" href="${links.d3}">3D 모델과 비교</a>` : ''}${links.sim ? `<a class="btn" href="${links.sim}">NC 프로그램 · 시뮬레이션 →</a>` : ''}
       <a class="btn" href="${data.pdf}" download="${data.pdfName}">PDF 설명서 내려받기</a></div>`;
   }
@@ -172,7 +130,7 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
           <small class="inv-kick">${st.kicker}</small>
           <h2>${st.title}<span class="inv-count">${cur + 1} / ${n}</span></h2>
           <div class="inv-html">${st.html}</div>
-          <div class="inv-check">${checkHtml(st, cur)}</div>
+          <div class="inv-check">${checkHtml(st)}</div>
         </div>
       </div>
       <div class="inv-nav">
@@ -189,7 +147,7 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
     if (auto) scheduleAuto();
   }
 
-  const nextLabel = (st) => (st.check === 'tick' && !isDone(st) ? '했어요 · 다음 ▶' : '다음 ▶');
+  const nextLabel = (st) => (st.check !== 'none' && !isDone(st) ? '했어요 · 다음 ▶' : '다음 ▶');
 
   function setHash() {
     // 주소에 단계 번호: #/d/7/inv/5 (선생님이 단계 주소를 나눠 줄 수 있게)
@@ -237,7 +195,6 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
       else if (a === 'next') { stopAuto(); next(); }
       else if (a === 'auto') { auto = !auto; if (!auto) clearTimeout(autoT); render(false); }
       else if (a === 'replay') { const f = $('.invfig', root); if (f) { const h = f.innerHTML; f.innerHTML = ''; void f.offsetWidth; f.innerHTML = h; } replayRows(root); }
-      else if (a === 'vol') checkVol();
     };
     const tick = $('input[data-a="tick"]', root);
     if (tick) tick.onchange = () => {
@@ -247,8 +204,6 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
       $('[data-a="next"]', root).textContent = nextLabel(st);
       refreshMarks();
     };
-    const inp = $('#invVol', root);
-    if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); checkVol(); } };
   }
 
   function replayRows(root) {
@@ -260,33 +215,9 @@ export function mountInventor(host, d, { store, links = {}, start = 0 }) {
     $$('.ichip', host).forEach((b, i) => { b.classList.remove('ok', 'part'); const c = chipState(i); if (c) b.classList.add(c); });
   }
 
-  function checkVol() {
-    const st = data.steps[cur];
-    const inp = $('#invVol', host);
-    const v = parseVol(inp.value);
-    const res = $('.inv-vres', host);
-    if (!Number.isFinite(v)) { res.innerHTML = '<span class="ng">숫자로 넣어 주세요.</span> 예: 92,994.905'; inp.focus(); return; }
-    const [k, msg] = judgeVolume(v, data.vols[st.vol]);
-    res.innerHTML = `<span class="${k}">${k === 'ok' ? '✔ ' : k === 'near' ? '△ ' : '✗ '}</span>${msg}`;
-    put((s) => {
-      s.vols = s.vols || {}; s.vols[st.vol] = inp.value;
-      s.done = s.done || {};
-      if (k === 'ok') s.done[st.id] = true;
-    });
-    $('.inv-vol', host).classList.toggle('ok', k === 'ok');
-    refreshMarks();
-    if (k === 'ok' && st.img && st.fig) {
-      // 정답이면 인벤터 화면을 보여 준다
-      view = 'img';
-      $('.inv-figbox', host).innerHTML = figHtml(st);
-      $('.inv-figbox .inv-figbar span', host).innerHTML = `이렇게 보이면 됩니다 — ${st.cap || ''}`;
-    }
-  }
-
   function next() {
     const st = data.steps[cur];
-    if (st.check === 'vol' && !isDone(st) && !confirm('아직 체적을 확인하지 않았어요. 그래도 다음 단계로 넘어갈까요?')) return;
-    if (st.check === 'tick' && !isDone(st)) put((s) => { s.done = s.done || {}; s.done[st.id] = true; });
+    if (st.check !== 'none' && !isDone(st)) put((s) => { s.done = s.done || {}; s.done[st.id] = true; });
     go(cur + 1);
   }
 
