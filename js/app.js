@@ -10,6 +10,7 @@ import { mountDwgViewer } from './dwgview.js';
 import { TOOLS, OFFSET_H, OFFSET_D } from './nc/interp.js';
 import { helpHtml } from './help.js';
 import { mountInventor, mountInvDemo, invProgress, invInfo } from './inv.js';
+import { pageOps, opsCard } from './ops/ui.js';
 
 const LATHE_URL = 'https://heooec.github.io/cnc-lathe-practice/';
 const app = document.getElementById('app');
@@ -87,9 +88,11 @@ function route() {
   const h = location.hash || '#/';
   const m = h.match(/^#\/(d|sim)\/(\d+)(?:\/(\w+))?/);
   const hb = h.match(/^#\/basic(?:\/(\w+))?/);
+  const ho = h.match(/^#\/op(?:\/([\w-]+))?(\/play)?\/?$/);
   app.className = '';
   let nav = '';
   if (/^#\/help/.test(h)) { nav = 'help'; cleanup = pageHelp(); }
+  else if (ho) { nav = 'op'; cleanup = pageOps(app, store, ho[1], { wave: WAVE, leaves: LEAVES, play: !!ho[2] }); }
   else if (hb && hb[1] && drillById(hb[1])) { nav = 'basic'; cleanup = pageSim(drillById(hb[1])); }
   else if (hb) { nav = 'basic'; cleanup = pageBasic(); }
   else if (/^#\/list/.test(h)) { cleanup = pageHome(); markNav('list'); requestAnimationFrame(() => $('#list')?.scrollIntoView()); app.focus({ preventScroll: true }); return; }
@@ -153,6 +156,10 @@ function pageHome() {
     <section class="sec">
       <div class="sec-h"><span class="rule"></span><h2>이렇게 연습해요</h2></div>
       ${STEPS}
+    </section>
+    <section class="sec" id="opSec">
+      <div class="sec-h"><span class="rule"></span><h2>머시닝센터 기계 조작</h2><p class="muted">시험장 기계 앞에서 — 하이트 프리세터로 Z 맞추기, 공구 길이 보정, 터치 센서로 X·Y, 프로그램 불러오기를 실제 조작반으로 따라 합니다.</p></div>
+      ${opsCard(store)}
     </section>
     <section class="sec" id="basicSec">
       <div class="sec-h"><span class="rule"></span><h2>밀링과 친해지기</h2><p class="muted">처음 배우는 학생은 여기부터 — G01 · G02/G03 · G41 · 드릴 사이클을 하나씩, 프로그램 빈칸(□)을 채우고 시뮬레이션으로 확인합니다.</p></div>

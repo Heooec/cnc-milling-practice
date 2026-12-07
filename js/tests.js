@@ -3,6 +3,9 @@ import { DRAWINGS } from './data/drawings.js';
 import { Job } from './sim/runner.js';
 import { gradeJob } from './grade.js';
 import { DRILLS } from './data/drills.js';
+import { Machine, EXPECT } from './ops/model.js';
+import { STEPS, stepById, demoKit } from './ops/steps.js';
+import { Tracker, instantDriver, startSnap } from './ops/flow.js';
 
 const tbody = document.querySelector('#tbl tbody');
 const sum = document.querySelector('#sum');
@@ -66,7 +69,111 @@ async function main() {
   const nPass = results.filter((r) => r.pass).length;
   sum.textContent = `통과 ${nPass} / ${results.length} — ${((performance.now() - t0) / 1000).toFixed(1)}초`;
   const neg = only ? [] : negativeTests();
-  window.__testResults = { pass: nPass, total: results.length, results, neg };
+  const ops = only && !only.split(',').includes('op') ? null : await opsTests();
+  window.__testResults = { pass: nPass, total: results.length, results, neg, ops };
+}
+
+// 기계 조작 연습: 단계마다 모션 대본을 돌려 목표가 다 채워지는지 + 일부러 틀린 조작을 잡아내는지
+async function opsTests() {
+  const tb = document.createElement('table');
+  tb.innerHTML = '<caption style="text-align:left;font-weight:600;margin-top:20px">기계 조작 연습 — 모션 대본 검증</caption><thead><tr><th>단계</th><th>결과</th><th>내용</th></tr></thead><tbody></tbody>';
+  document.body.appendChild(tb);
+  const out = [];
+  const put = (name, ok, info, okText = '통과', ngText = '실패') => {
+    out.push({ name, ok, info });
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${name}</td><td class="${ok ? 'ok' : 'ng'}">${ok ? okText : ngText}</td><td><pre></pre></td>`;
+    tr.querySelector('pre').textContent = info;
+    tb.tBodies[0].appendChild(tr);
+  };
+  const f3 = (um) => (um / 1000).toFixed(3);
+  let last = null;
+  for (const st of STEPS) {
+    let ok = false, info = '';
+    try {
+      const m = Machine.from(await startSnap(st.i));
+      const tr = new Tracker(st, m);
+      const warns = [];
+      await st.demo(instantDriver(m, (id) => { tr.update(); for (const x of m.msgs) if (x.kind !== 'info') warns.push(`${id}: ${x.text}`); }));
+      ok = tr.done && !m.alarm && !warns.length;
+      info = (tr.done ? '' : `목표 ${tr.cur + 1} "${st.goals[tr.cur].t}" 미완료 ${tr.bad || ''} `) + warns.join(' / ');
+      if (ok) info = `공구 T${m.tool} · G54 ${m.wk[1].map(f3).join(' ')}`;
+      last = m;
+    } catch (e) { info = 'EXCEPTION ' + (e && e.stack || e); }
+    put(`${st.id}. ${st.title}`, ok, info);
+  }
+  // 마지막 상태 = 기대 G54 · H 값
+  {
+    let ok = false, info = '';
+    try {
+      const d = [0, 1, 2].map((i) => last.wk[1][i] - EXPECT.g54[i]);
+      const dh = [1, 2, 3, 4].map((t) => last.H[t][0] - EXPECT.H(t));
+      ok = d.every((v) => Math.abs(v) <= 12) && dh.every((v) => Math.abs(v) <= 20) && last.H[5][0] === 0;
+      info = `G54 ${last.wk[1].map(f3).join(' ')} (기대 ${EXPECT.g54.map(f3).join(' ')}) · H ${[1, 2, 3, 4].map((t) => `${t}:${f3(last.H[t][0])}(${f3(EXPECT.H(t))})`).join(' ')}`;
+    } catch (e) { info = 'EXCEPTION ' + (e && e.stack || e); }
+    put('결과 값 (G54 · 공구 길이 H)', ok, info);
+  }
+  // 일부러 틀린 조작
+  const { moveBy, jogTip, rapidNear, toDial0, touchSide, posOrigin, wkMeasure, ofsCinp, mdiRun } = demoKit;
+  const at = async (id) => { const st = stepById(id); const m = Machine.from(await startSnap(st.i)); return { st, m, tr: new Tracker(st, m) }; };
+  const toSide = async (d, axis) => {   // 터치 직전 자리까지 (대본 앞부분)
+    if (axis === 'X') await jogTip(d, 'X', -10); else { await jogTip(d, 'X', 35); await jogTip(d, 'Y', -10); }
+    if (d.m.tip().z > 12000) await jogTip(d, 'Z', 10);
+    await moveBy(d, 'Z', -5000 - d.m.tip().z);
+  };
+  const lenTo0 = async (d, T) => { await mdiRun(d, `T${T}M6;`); await rapidNear(d); await toDial0(d); };
+  const said = (d, re) => re.test(d.ws.join(' '));
+  const cases = [
+    { name: '2: 조그 RAPID 로 프리세터까지 → 경고', id: '2', run: async (d) => { await d.hold('Z', -1, d.m.toDial0() + 500, true); },
+      expect: (m, tr, d) => said(d, /조그로 프리세터에 닿았어요/) },
+    { name: '2: 프리세터를 바닥까지 누름 → 충돌', id: '2', run: async (d) => { await rapidNear(d); await moveBy(d, 'Z', -(d.m.toDial0() + 5000)); },
+      expect: (m) => !!m.alarm && m.ev.some((e) => e.type === 'crash') },
+    { name: '3: 프리세터에서 떨어진 채 Z 오리진', id: '3', run: async (d) => { await moveBy(d, 'Z', 2000); await posOrigin(d, 'Z'); },
+      expect: (m, tr) => !tr.done && /닿지 않은/.test(tr.bad || '') },
+    { name: '4: "Z10." 으로 측정', id: '4', run: async (d) => { await wkMeasure(d, 5, 'Z10.'); },
+      expect: (m, tr) => !tr.done && /Z100\./.test(tr.bad || '') },
+    { name: '4: G55 줄에 측정', id: '4', run: async (d) => { await wkMeasure(d, 8, 'Z100.'); },
+      expect: (m, tr) => !tr.done && /01 \(G54\)/.test(tr.bad || '') },
+    { name: '5: T4 값을 003번에 C 입력', id: '5', run: async (d) => { await lenTo0(d, 4); await ofsCinp(d, 3); },
+      expect: (m, tr) => !tr.done && /004번으로/.test(tr.bad || '') },
+    { name: '5: 중간에 Z 오리진을 다시 함', id: '5', run: async (d) => { await lenTo0(d, 4); await posOrigin(d, 'Z'); await ofsCinp(d, 4); },
+      expect: (m, tr) => !tr.done && /오리진을 다시 하면 안/.test(tr.bad || '') },
+    { name: '8: 페이스 커터 가운데(몸체)로 잼', id: '8', run: async (d) => { await lenTo0(d, 1); await ofsCinp(d, 1); },
+      expect: (m, tr) => !tr.done && /몸체/.test(tr.bad || '') },
+    { name: '9: 프리세터 위에서 바로 치우기 → 거부', id: '9', run: async (d) => { await d.press('preset'); },
+      expect: (m, tr, d) => m.preset && said(d, /먼저 Z\(\+\)/) },
+    { name: '10: 터치 센서 회전 → 경고', id: '10', run: async (d) => { await d.press('mode:JOG'); await d.press('sp:CW'); },
+      expect: (m, tr, d) => !m.sp.dir && said(d, /터치 센서는 절대 회전/) },
+    { name: '10: ×100 으로 그대로 터치 → 경고', id: '10', run: async (d) => { await toSide(d, 'X'); await d.jog('X', 100, Math.ceil(d.m.gap('X', 1) / 100)); },
+      expect: (m, tr, d) => said(d, /×100 으로 닿았어요/) },
+    { name: '10: LED 켜진 뒤 0.1 mm 더 밀고 오리진', id: '10', run: async (d) => { await toSide(d, 'X'); await touchSide(d, 'X', 1); await d.jog('X', 1, 100); await posOrigin(d, 'X'); },
+      expect: (m, tr, d) => !tr.done && /더 민 자리에서 오리진/.test(tr.bad || '') && said(d, /LED 가 켜진 뒤에도/) },
+    { name: '10: 센서를 2 mm 더 밀어 부러뜨림', id: '10', run: async (d) => { await toSide(d, 'X'); await touchSide(d, 'X', 1); await d.jog('X', 100, 20); },
+      expect: (m) => !!m.alarm && m.ev.some((e) => e.type === 'crash' && /부러/.test(e.text)) },
+    { name: '10: 닿기 전에 X 오리진', id: '10', run: async (d) => { await toSide(d, 'X'); await posOrigin(d, 'X'); },
+      expect: (m, tr) => !tr.done && /LED 가 꺼진/.test(tr.bad || '') },
+    { name: '11: "X3." (부호 틀림) 측정', id: '11', run: async (d) => { await wkMeasure(d, 3, 'X3.'); },
+      expect: (m, tr) => !tr.done && /X-3\./.test(tr.bad || '') },
+    { name: '14: O0001 을 불러옴', id: '14', run: async (d) => { for (const k of ['mode:EDIT', 'key:PROG', 'soft:DIR', 'soft:OPRT', 'soft:DEV', 'soft:CARD', 'soft:FIN', 'soft:FGET', 'soft:EXEC']) await d.press(k); },
+      expect: (m, tr) => m.loaded === 'O0001' && !tr.done && /O0001 를 불러왔어요/.test(tr.bad || '') },
+    { name: '14: MDI 모드에서 [실행] → 거부', id: '14', run: async (d) => { for (const k of ['mode:EDIT', 'key:PROG', 'soft:DIR', 'soft:OPRT', 'soft:DEV', 'soft:CARD', 'key:DOWN', 'key:DOWN', 'soft:FIN', 'soft:FGET', 'mode:MDI', 'soft:EXEC']) await d.press(k); },
+      expect: (m, tr, d) => !m.loaded && said(d, /EDIT\) 모드에서만/) },
+  ];
+  for (const c of cases) {
+    let ok = false, info = '';
+    try {
+      const { m, tr } = await at(c.id);
+      const ws = [];
+      const d = instantDriver(m, () => { tr.update(); for (const x of m.msgs) ws.push(x.text); });
+      d.ws = ws;
+      await c.run(d);
+      tr.update();
+      ok = !!c.expect(m, tr, d);
+      info = `목표 ${tr.cur}/${tr.step.goals.length} ${tr.bad || ''} ${m.alarm ? '알람: ' + m.alarm.text : ''} ${ok ? '' : ws.slice(-3).join(' / ')}`;
+    } catch (e) { info = 'EXCEPTION ' + (e && e.stack || e); }
+    put('틀린 조작 ' + c.name, ok, info, '잡아냄', '놓침');
+  }
+  return { pass: out.filter((r) => r.ok).length, total: out.length, results: out };
 }
 
 // 일부러 틀린 프로그램 → 채점기·알람이 잡아내는지
