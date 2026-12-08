@@ -90,6 +90,8 @@ body:has(main.home) .top { position: absolute; left: 0; right: 0; background: tr
 main { padding: 20px; max-width: 1240px; margin: 0 auto; outline: none; }
 main.wide { max-width: none; padding: 10px; }
 main.home { max-width: none; padding: 0; }
+/* 바닥글: 만든 사람 */
+.site-foot { padding: 22px 20px; padding-bottom: max(22px, env(safe-area-inset-bottom)); text-align: center; font-size: .82rem; color: var(--muted); letter-spacing: .02em; }
 
 /* 공통 */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; }
